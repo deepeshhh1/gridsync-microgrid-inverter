@@ -37,6 +37,9 @@ Grid voltage/frequency, PLL lock state, P/Q output, mode (grid-tied / droop / is
 
 ## 📚 Required libraries
 
+For Arduino IDE, put the `.ino` file and all top-level `.h` files together
+in a folder named `GridSync_Inverter`. Keep the standalone tests outside that folder.
+
 Board support (once): **esp32 by Espressif Systems** — Arduino IDE → Boards Manager.
 
 **No external libraries to install.** The firmware uses only libraries built into the ESP32 Arduino core (`WiFi`, `WebServer`) — the SOGI-PLL, PR controller and protection code are all in this repo.
@@ -62,3 +65,21 @@ Board support (once): **esp32 by Espressif Systems** — Arduino IDE → Boards 
 
 **Deepesh Chauhan** — B.Tech Electrical Engineering, RGGEC Kangra
 [LinkedIn](https://www.linkedin.com/in/deepeshhh1)
+
+## Pll recovery check
+
+The PLL drops its lock and resets its filter history on non-finite input
+or invalid sample periods. Turning off DC rejection clears the previous
+bias estimate. The test feeds a synthetic 50 Hz waveform with a DC offset,
+interrupts it four ways and checks reacquisition on subsequent runs. This
+exercise covers the estimator only. It does not validate inverter protection.
+
+Run the standalone test from the repository root with a C++11 compiler.
+
+```sh
+c++ -std=c++11 tests/pll_recovery.cpp -o pll_recovery
+./pll_recovery
+```
+
+The test exercises the calculation on a computer. The complete ESP32
+sketch and its physical inputs still need a separate bench check.

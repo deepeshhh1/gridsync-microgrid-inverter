@@ -41,6 +41,10 @@
 
 #include <math.h>
 
+#ifndef PI
+#define PI 3.14159265358979323846f
+#endif
+
 struct SogiPll {
   // ---- configuration (defaults carried over from v1) -------
   float k      = 1.4142f;    // SOGI gain (sqrt(2): critical damping)
@@ -100,8 +104,14 @@ struct SogiPll {
   //   vGrid : instantaneous grid voltage sample (volts)
   //   dt    : sample period Ts (seconds)
   void step(float vGridRaw, float dt) {
+    // A missing/invalid sample breaks the continuous lock interval.
+    if (!isfinite(vGridRaw) || !isfinite(dt) || dt <= 0 || dt * fMax >= 0.5f) {
+      reset();
+      return;
+    }
     // ---- DC-offset rejection --------------------------------
     if (dcReject) dcEst += dcTrack * (vGridRaw - dcEst);
+    else dcEst = 0.0f;
     const float vGrid = vGridRaw - dcEst;
 
     // ---- SOGI biquad coefficients at the tracked frequency --
@@ -119,6 +129,10 @@ struct SogiPll {
     float qOut = b0q * vGrid + 2.0f * b0q * u1 + b0q * u2
                - a1 * q1 - a2 * q2;
 
+    if (!isfinite(dOut) || !isfinite(qOut)) {
+      reset();
+      return;
+    }
     // shift histories
     u2 = u1;  u1 = vGrid;
     d2 = d1;  d1 = dOut;
@@ -137,6 +151,10 @@ struct SogiPll {
     piInt += vq * dt;
     float wCorr = piKp * vq + piKi * piInt;
     w = 2.0f * PI * f0 + wCorr;
+    if (!isfinite(w) || !isfinite(vMag)) {
+      reset();
+      return;
+    }
     w = clampf(w, 2.0f * PI * fMin, 2.0f * PI * fMax);
 
     // ---- integrate angle --------------------------------------
@@ -151,8 +169,10 @@ struct SogiPll {
     float freq = w / (2.0f * PI);
     bool cond = (vMag > lockVMagMin) && (fabsf(freq - f0) < lockFreqTol);
     if (cond) {
-      lockTimer += dt;
-      if (lockTimer >= lockTimeSec) locked = true;
+      if (!locked) {
+        lockTimer += dt;
+        if (lockTimer >= lockTimeSec) locked = true;
+      }
     } else {
       lockTimer = 0.0f;
       locked = false;
